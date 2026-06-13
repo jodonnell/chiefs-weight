@@ -2,13 +2,21 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import App from '../../src/App'
 
 describe('Chief weight predictor', () => {
-  it('shows the latest recorded weight by default', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-12T12:00:00'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('defaults to today', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: /pick a day/i })).toBeInTheDocument()
-    expect(screen.getByLabelText(/date/i)).toHaveValue('2026-06-11')
-    expect(screen.getByText('Recorded weight')).toBeInTheDocument()
-    expect(screen.getByText('144.5 lb')).toBeInTheDocument()
+    expect(screen.getByLabelText(/date/i)).toHaveValue('2026-06-12')
+    expect(screen.getByText('Predicted weight')).toBeInTheDocument()
   })
 
   it('updates the displayed weight when a recorded day is selected', () => {

@@ -126,11 +126,20 @@ function formatWeight(weight: number) {
   return `${weight.toFixed(1)} lb`
 }
 
+function getTodayDate() {
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
 const entries = parseWeightEntries(weightCsv)
 const prediction = createWeightPrediction(entries)
 
 function App() {
-  const [selectedDate, setSelectedDate] = useState(prediction.latestDate)
+  const [selectedDate, setSelectedDate] = useState(getTodayDate)
 
   const result = useMemo(() => prediction.predict(selectedDate), [selectedDate])
 
