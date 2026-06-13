@@ -8,6 +8,7 @@ type WeightEntry = {
 }
 
 const dayMs = 24 * 60 * 60 * 1000
+const trendWindowDays = 14
 
 function parseCsvLine(line: string) {
   const cells: string[] = []
@@ -80,30 +81,37 @@ function dateToDayIndex(date: string) {
   return Date.parse(`${date}T00:00:00Z`) / dayMs
 }
 
-function createWeightPrediction(entries: WeightEntry[]) {
-  const dailyEntries = averageByDay(entries)
-  const exactWeights = new Map(dailyEntries.map((entry) => [entry.date, entry.weight]))
-  const firstDate = dailyEntries[0]?.date ?? ''
-  const latestDate = dailyEntries[dailyEntries.length - 1]?.date ?? ''
-
-  const firstDay = dateToDayIndex(firstDate)
-  const points = dailyEntries.map((entry) => ({
-    x: dateToDayIndex(entry.date) - firstDay,
+function getTrendSlope(entries: WeightEntry[]) {
+  const trendEntries = entries.slice(-trendWindowDays)
+  const firstTrendDate = trendEntries[0]?.date ?? ''
+  const firstTrendDay = dateToDayIndex(firstTrendDate)
+  const points = trendEntries.map((entry) => ({
+    x: dateToDayIndex(entry.date) - firstTrendDay,
     y: entry.weight,
   }))
 
   const xMean = points.reduce((sum, point) => sum + point.x, 0) / points.length
   const yMean = points.reduce((sum, point) => sum + point.y, 0) / points.length
-
   const numerator = points.reduce((sum, point) => sum + (point.x - xMean) * (point.y - yMean), 0)
   const denominator = points.reduce((sum, point) => sum + (point.x - xMean) ** 2, 0)
-  const slope = denominator === 0 ? 0 : numerator / denominator
-  const intercept = yMean - slope * xMean
+
+  return denominator === 0 ? 0 : numerator / denominator
+}
+
+function createWeightPrediction(entries: WeightEntry[]) {
+  const dailyEntries = averageByDay(entries)
+  const exactWeights = new Map(dailyEntries.map((entry) => [entry.date, entry.weight]))
+  const firstDate = dailyEntries[0]?.date ?? ''
+  const latestEntry = dailyEntries[dailyEntries.length - 1]
+  const latestDate = latestEntry?.date ?? ''
+  const latestDay = dateToDayIndex(latestDate)
+  const recentTrendSlope = getTrendSlope(dailyEntries)
 
   return {
     firstDate,
     latestDate,
     recordedDays: dailyEntries.length,
+    trendWindowDays,
     predict(date: string) {
       const exactWeight = exactWeights.get(date)
 
@@ -114,9 +122,12 @@ function createWeightPrediction(entries: WeightEntry[]) {
         }
       }
 
+      const selectedDay = dateToDayIndex(date)
+
       return {
-        weight: intercept + slope * (dateToDayIndex(date) - firstDay),
+        weight: latestEntry.weight + recentTrendSlope * (selectedDay - latestDay),
         isRecorded: false,
+        isValid: Number.isFinite(selectedDay),
       }
     },
   }
@@ -126,22 +137,29 @@ function formatWeight(weight: number) {
   return `${weight.toFixed(1)} lb`
 }
 
-function getTodayDate() {
-  const today = new Date()
-  const year = today.getFullYear()
-  const month = String(today.getMonth() + 1).padStart(2, '0')
-  const day = String(today.getDate()).padStart(2, '0')
+function formatDateInputValue(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
 
   return `${year}-${month}-${day}`
+}
+
+function getTomorrowDate() {
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+
+  return formatDateInputValue(tomorrow)
 }
 
 const entries = parseWeightEntries(weightCsv)
 const prediction = createWeightPrediction(entries)
 
 function App() {
-  const [selectedDate, setSelectedDate] = useState(getTodayDate)
+  const [selectedDate, setSelectedDate] = useState(getTomorrowDate)
 
   const result = useMemo(() => prediction.predict(selectedDate), [selectedDate])
+  const displayWeight = Number.isFinite(result.weight) ? formatWeight(result.weight) : 'Pick a date'
 
   return (
     <main className="app">
@@ -152,7 +170,8 @@ function App() {
           <p className="summary">
             Built from {prediction.recordedDays.toLocaleString()} weigh-in days between{' '}
             <time dateTime={prediction.firstDate}>{prediction.firstDate}</time> and{' '}
-            <time dateTime={prediction.latestDate}>{prediction.latestDate}</time>.
+            <time dateTime={prediction.latestDate}>{prediction.latestDate}</time>. Predictions use
+            the most recent {prediction.trendWindowDays} weigh-in days.
           </p>
         </div>
 
@@ -168,7 +187,7 @@ function App() {
 
         <section className="result" aria-live="polite">
           <p>{result.isRecorded ? 'Recorded weight' : 'Predicted weight'}</p>
-          <strong>{formatWeight(result.weight)}</strong>
+          <strong>{displayWeight}</strong>
           <span>
             for <time dateTime={selectedDate}>{selectedDate}</time>
           </span>

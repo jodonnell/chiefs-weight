@@ -11,12 +11,13 @@ describe('Chief weight predictor', () => {
     vi.useRealTimers()
   })
 
-  it('defaults to today', () => {
+  it('defaults to tomorrow', () => {
     render(<App />)
 
     expect(screen.getByRole('heading', { name: /pick a day/i })).toBeInTheDocument()
-    expect(screen.getByLabelText(/date/i)).toHaveValue('2026-06-12')
+    expect(screen.getByLabelText(/date/i)).toHaveValue('2026-06-13')
     expect(screen.getByText('Predicted weight')).toBeInTheDocument()
+    expect(screen.getByText('144.7 lb')).toBeInTheDocument()
   })
 
   it('updates the displayed weight when a recorded day is selected', () => {
@@ -28,11 +29,12 @@ describe('Chief weight predictor', () => {
     expect(screen.getByText('147.0 lb')).toBeInTheDocument()
   })
 
-  it('labels unrecorded days as predictions', () => {
+  it('shows a predicted weight for future days', () => {
     render(<App />)
 
-    fireEvent.change(screen.getByLabelText(/date/i), { target: { value: '2026-06-12' } })
+    fireEvent.change(screen.getByLabelText(/date/i), { target: { value: '2026-07-01' } })
 
     expect(screen.getByText('Predicted weight')).toBeInTheDocument()
+    expect(screen.getByText('147.0 lb')).toBeInTheDocument()
   })
 })
